@@ -55,21 +55,36 @@ h1{margin:6px 0}
 }
 .goalpost{
   position:absolute;
-  right:30px;
-  bottom:10px;
-  width:6px;height:50px;
-  background:#facc15
+  right:22px;
+  bottom:8px;
+  width:4px;
+  height:42px;
+  background:#facc15;
 }
-.goalpost:before,
-.goalpost:after{
+
+/* Crossbar */
+.goalpost::before{
   content:"";
   position:absolute;
-  top:14px;
-  width:26px;height:5px;
-  background:#facc15
+  top:10px;
+  left:-22px;
+  width:48px;
+  height:4px;
+  background:#facc15;
 }
-.goalpost:before{left:-26px}
-.goalpost:after{left:6px}
+
+/* Uprights */
+.goalpost::after{
+  content:"";
+  position:absolute;
+  top:-38px;
+  left:-20px;
+  width:44px;
+  height:42px;
+  border-left:4px solid #facc15;
+  border-right:4px solid #facc15;
+}
+
 
 /* CLOCK */
 .clock{font-size:32px;font-weight:900;text-align:center}
@@ -259,3 +274,4 @@ function end(){
 </script>
 </body>
 </html>
+
