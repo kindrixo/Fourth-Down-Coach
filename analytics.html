@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Fourth Down Coach</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+:root{
+ --bg:#0b1220;
+ --panel:#141e33;
+ --accent:#22c55e;
+ --warn:#fbbf24;
+ --muted:#94a3b8;
+}
+
+body{
+ margin:0;
+ background:var(--bg);
+ color:#e5e7eb;
+ font-family:system-ui,-apple-system,Segoe UI,sans-serif
+}
+
+.container{max-width:980px;margin:auto;padding:12px}
+.panel{background:var(--panel);padding:14px;border-radius:14px}
+.small{color:var(--muted)}
+
+.center{
+ text-align:center;
+ border:2px solid var(--accent);
+ border-radius:12px;
+ padding:10px
+}
+
+.clock{
+ font-size:34px;
+ font-weight:900;
+ text-align:center;
+ margin:6px 0
+}
+.clock.warn{color:var(--warn)}
+
+.progress{
+ text-align:center;
+ font-weight:900;
+ margin-bottom:6px
+}
+
+.field{
+ position:relative;
+ height:160px;
+ background:#14532d;
+ border:3px solid white;
+ border-radius:10px;
+ overflow:hidden;
+ margin-top:10px
+}
+
+.endzone{
+ position:absolute;
+ right:0;
+ width:10%;
+ height:100%;
+ border-left:3px solid white
+}
+
+.marker{position:absolute;width:4px;height:100%}
+.los{background:white}
+.fd{background:#facc15}
+
+.ball{
+ position:absolute;
+ top:50%;
+ width:18px;height:12px;
+ background:#92400e;
+ border-radius:50%;
+ transform:translate(-50%,-50%) rotate(10deg)
+}
+
+.actions{
+ display:grid;
+ grid-template-columns:repeat(3,1fr);
+ gap:10px;
+ margin-top:12px
+}
+
+button{
+ padding:12px;
+ font-weight:900;
+ border-radius:10px;
+ border:none;
+ cursor:pointer
+}
+.go{background:var(--accent)}
+.fg{background:#38bdf8}
+.punt{background:#1f2a44;color:#fff}
+button:disabled{opacity:.35;cursor:not-allowed}
+
+.result{
+ margin-top:10px;
+ padding:12px;
+ border-radius:10px;
+ text-align:center;
+ font-weight:900
+}
+.success{background:#1f4d37}
+.fail{background:#4b2323}
+
+.suspense{text-align:center;color:#facc15;font-weight:900;margin-top:6px}
+.commentary{text-align:center;font-weight:900;margin-top:6px}
+
+.hidden{display:none}
+
+/* MODAL */
+.modal{
+ position:fixed;inset:0;
+ background:rgba(0,0,0,.75);
+ display:flex;align-items:center;justify-content:center;
+ z-index:999
+}
+
+.modal-box{
+ max-width:520px;
+ background:#020617;
+ border-radius:16px;
+ padding:18px
+}
+.modal-box h2{margin-top:0}
+.modal-box ul{padding-left:18px}
+.modal-box button{
+ width:100%;margin-top:12px;
+ background:var(--accent);
+ padding:12px;
+ font-weight:900;border:none;border-radius:10px;
+}
+</style>
+</head>
+
+<body>
+
+<!-- INSTRUCTIONS -->
+<div id="instructions" class="modal">
+ <div class="modal-box">
+  <h2>How to Play</h2>
+  <ul>
+   <li>10 real 4th-down coaching decisions</li>
+   <li>25-second play clock per situation</li>
+   <li>Choose what maximizes win probability</li>
+   <li>Random variance simulates football chaos</li>
+   <li>Coaching report at the end</li>
+  </ul>
+  <button onclick="startGame()">Start Game</button>
+ </div>
+</div>
+
+<div class="container">
+
+<div class="panel">
+<h1>Fourth Down Coach</h1>
+<div class="small">Analytics under pressure</div>
+</div>
+
+<div id="game" class="panel hidden">
+<div class="progress" id="progress"></div>
+
+<div class="center">
+ <div id="situation" style="font-size:22px;font-weight:900"></div>
+ <div id="context" class="small"></div>
+</div>
+
+<div id="clock" class="clock">25</div>
+
+<div class="field">
+ <div class="endzone"></div>
+ <div id="los" class="marker los"></div>
+ <div id="fd" class="marker fd"></div>
+ <div id="ball" class="ball"></div>
+</div>
+
+<div class="actions">
+ <button class="go" onclick="choose('GO')">GO</button>
+ <button class="fg" onclick="choose('FG')">FG</button>
+ <button class="punt" onclick="choose('PUNT')">PUNT</button>
+</div>
+
+<div id="suspense" class="suspense"></div>
+<div id="result" class="result hidden"></div>
+<div id="commentary" class="commentary"></div>
+</div>
+
+<div id="end" class="panel hidden">
+<h2>Coaching Report</h2>
+<div id="summary"></div>
+<button onclick="location.reload()">Play Again</button>
+</div>
+
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+let idx=0,locked=false,clock=25,timer,correct=0;
+const TOTAL=10;
+
+const scenarios=[
+ {d:4,dist:2,y:45,q:4,m:2,s:11,diff:-4,optimal:"GO",note:"2019 Chiefs vs Patriots"},
+ {d:4,dist:5,y:28,q:2,m:1,s:50,diff:3,optimal:"FG",note:"2020 Ravens vs Browns"},
+ {d:4,dist:1,y:50,q:3,m:6,s:32,diff:7,optimal:"GO",note:"2018 Eagles"},
+ {d:4,dist:8,y:38,q:4,m:11,s:0,diff:0,optimal:"PUNT",note:"2017 Jaguars"},
+ {d:4,dist:4,y:34,q:4,m:9,s:41,diff:-3,optimal:"GO",note:"2021 Chargers"},
+ {d:4,dist:3,y:22,q:3,m:5,s:10,diff:6,optimal:"FG",note:"2019 Saints"}
+];
+
+function yard(y){return y>50?`Opp ${100-y}`:`Own ${y}`}
+
+function startGame(){
+ $("instructions").style.display="none";
+ $("game").classList.remove("hidden");
+ render();
+}
+
+function render(){
+ if(idx>=TOTAL){end();return;}
+ locked=false;
+ clearInterval(timer);
+ clock=25;
+ updateClock();
+
+ const s=scenarios[Math.floor(Math.random()*scenarios.length)];
+ window.current=s;
+
+ $("progress").textContent=`Question ${idx+1} / ${TOTAL}`;
+ $("situation").textContent=`4th & ${s.dist} at ${yard(s.y)}`;
+ $("context").textContent=
+  `Q${s.q} • ${s.m}:${String(s.s).padStart(2,"0")} • ${
+   s.diff>=0?"Up":"Down"} ${Math.abs(s.diff)}`;
+
+ $("los").style.left=(100-s.y)+"%";
+ $("fd").style.left=(100-(s.y-s.dist))+"%";
+ $("ball").style.left=(100-s.y)+"%";
+
+ $("result").classList.add("hidden");
+ $("commentary").textContent="";
+ $("suspense").textContent="";
+
+ timer=setInterval(()=>{
+  clock--;
+  updateClock();
+  if(clock<=0){clearInterval(timer);choose("DELAY");}
+ },1000);
+}
+
+function updateClock(){
+ $("clock").textContent=clock;
+ $("clock").classList.toggle("warn",clock<=10);
+}
+
+function choose(c){
+ if(locked) return;
+ locked=true;
+ clearInterval(timer);
+
+ $("suspense").textContent="📊 Evaluating decision…";
+
+ setTimeout(()=>{
+  const s=window.current;
+  const win=c===s.optimal;
+  if(win) correct++;
+
+  $("result").className=`result ${win?"success":"fail"}`;
+  $("result").innerHTML=
+   `${win?"✅":"❌"} ${c}<br><span class="small">Optimal: ${s.optimal}</span>`;
+  $("commentary").textContent=
+   win?`Correct — ${s.note}`:`Analytics favored ${s.optimal} (${s.note})`;
+
+  $("result").classList.remove("hidden");
+
+  setTimeout(()=>{idx++;render();},2200);
+ },1400);
+}
+
+function end(){
+ $("game").classList.add("hidden");
+ $("end").classList.remove("hidden");
+
+ const grade=
+  correct>=8?"Elite Analytics Coach":
+  correct>=6?"Above Average":
+  correct>=4?"Average":
+  "Needs Improvement";
+
+ $("summary").innerHTML=
+  `<p><b>Score:</b> ${correct} / ${TOTAL}</p>
+   <p><b>Evaluation:</b> ${grade}</p>`;
+}
+</script>
+
+</body>
+</html>
